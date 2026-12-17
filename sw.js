@@ -1,36 +1,20 @@
 
-const CACHE_NAME = 'burguer-dog-v2';
 
 self.addEventListener('install', event => {
   self.skipWaiting();
 });
 
 self.addEventListener('activate', event => {
-  event.waitUntil(
-    (async () => {
-      const keys = await caches.keys();
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
 
-      await Promise.all(
-        keys
-          .filter(key => key !== CACHE_NAME)
-          .map(key => caches.delete(key))
-      );
+    await Promise.all(
+      keys
+        .filter(key => key.startsWith('burguer-dog-'))
+        .map(key => caches.delete(key))
+    );
 
-      await self.clients.claim();
-    })()
-  );
-});
-
-self.addEventListener('fetch', event => {
-  if (event.request.method !== 'GET') return;
-
-  event.respondWith(
-    fetch(event.request).catch(() => {
-      if (event.request.mode === 'navigate') {
-        return caches.match('./');
-      }
-
-      return Response.error();
-    })
-  );
+    await self.clients.claim();
+    await self.registration.unregister();
+  })());
 });
