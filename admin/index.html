@@ -71,6 +71,17 @@ label{display:block;margin-top:10px}
 
 <div class="box">
 <h2>Produtos cadastrados</h2>
+ 
+<button id="enableSound" type="button">
+  🔔 Ativar notificações sonoras
+</button>
+
+<button id="stopSound" type="button" class="secondary">
+  Silenciar alerta
+</button>
+
+<p id="soundStatus">Notificações desativadas</p>
+ 
 <div id="products">Carregando...</div>
 </div>
  <div class="box">
@@ -420,6 +431,102 @@ async function init(){
   }
 }
 
+let audioCtx;
+let soundEnabled = false;
+let knownOrders = null;
+let alarmTimer = null;
+let checkingOrders = false;
+
+function playAlarm() {
+  if (!soundEnabled || !audioCtx) return;
+
+  [880, 1100, 880].forEach((freq, i) => {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    const start = audioCtx.currentTime + i * 0.25;
+
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    gain.gain.value = 0.25;
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    osc.start(start);
+    osc.stop(start + 0.2);
+  });
+}
+
+$('enableSound').onclick = async () => {
+  try {
+    audioCtx = audioCtx || new AudioContext();
+    await audioCtx.resume();
+    soundEnabled = true;
+    $('soundStatus').textContent =
+      '🟢 Notificações sonoras ativadas';
+    playAlarm();
+  } catch (error) {
+    $('soundStatus').textContent =
+      'Não foi possível ativar o som.';
+  }
+};
+
+$('stopSound').onclick = () => {
+  clearInterval(alarmTimer);
+  alarmTimer = null;
+  $('soundStatus').textContent =
+    soundEnabled ? '🟢 Monitorando pedidos' :
+    'Notificações desativadas';
+};
+
+setInterval(async () => {
+  if (!db || dashboard.classList.contains('hidden')) {
+    knownOrders = null;
+    clearInterval(alarmTimer);
+    alarmTimer = null;
+    return;
+  }
+
+  if (checkingOrders) return;
+  checkingOrders = true;
+
+  try {
+    const { data, error } = await db
+      .from('orders')
+      .select('id')
+      .order('created_at', { ascending: false })
+      .limit(100);
+
+    if (error) throw error;
+
+    const ids = new Set(data.map(o => o.id));
+
+    if (knownOrders !== null) {
+      const newOrders = data.filter(
+        o => !knownOrders.has(o.id)
+      );
+
+      if (newOrders.length > 0) {
+        $('soundStatus').textContent =
+          '🔔 NOVO PEDIDO RECEBIDO!';
+
+        if (soundEnabled && !alarmTimer) {
+          playAlarm();
+          alarmTimer = setInterval(playAlarm, 3000);
+        }
+
+        await loadOrders();
+      }
+    }
+
+    knownOrders = ids;
+  } catch (error) {
+    console.error(error);
+  } finally {
+    checkingOrders = false;
+  }
+}, 5000);
+ 
 init();
 
 </script>
